@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ app_name }}</title>
+  {# 引入全局样式与ECharts图表CDN #}
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+</head>
+<body>
+  <!-- 左侧侧边栏：系统Logo、主导航菜单、系统运行状态 -->
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">智</span><div><b>GlobalWatch</b><small>全球舆情风险中枢</small></div></div>
+    <nav>
+      <a class="active" href="#overview">态势总览</a>
+      <a href="#opinions">舆情监控</a>
+      <a href="#company">企业分析</a>
+      <a href="#settings">系统设置</a>
+      <a href="#guide">使用说明</a>
+      <a href="#help">帮助与支持</a>
+      <a href="/docs" target="_blank">API 文档</a>
+    </nav>
+    <div class="system-state"><i></i><div><b>系统运行正常</b><small id="updatedAt">等待同步</small></div></div>
+  </aside>
+
+  <!-- 页面主容器 -->
+  <main>
+    <!-- 页面顶部标题头部 -->
+    <header>
+      <div><p class="eyebrow">GLOBAL INTELLIGENCE</p><h1>全球舆情态势</h1></div>
+    </header>
+
+    <!-- 一、态势总览模块：核心数据指标卡片 -->
+    <section id="overview" class="metric-grid" data-nav="overview">
+      <article><span>监测舆情总量</span><strong id="total">—</strong><small>真实海外公开信息</small></article>
+      <article><span>高风险事件</span><strong id="highRisk">—</strong><small class="danger">风险分 ≥ 70</small></article>
+      <article><span>负面舆情</span><strong id="negative">—</strong><small>规则与模型综合研判</small></article>
+      <article><span>覆盖企业数量</span><strong id="countriesCount">—</strong><small>持续监测的企业主体</small></article>
+    </section>
+
+    <!-- 态势总览图表区域：趋势图、情感饼图、企业TOP10柱状图、风险议题饼图 -->
+    <section class="chart-grid" data-nav="overview">
+      <article class="panel wide"><div class="panel-title"><div><p>近30日风险态势</p><small>事件量与平均风险指数</small></div></div><div id="trendChart" class="chart"></div></article>
+      <article class="panel"><div class="panel-title"><div><p>情感分布</p><small>全量数据情感倾向</small></div></div><div id="sentimentChart" class="chart"></div></article>
+      <article class="panel"><div class="panel-title"><div><p>企业分布</p><small>舆情数量 Top 10</small></div></div><div id="companyChart" class="chart"></div></article>
+      <article class="panel wide"><div class="panel-title"><div><p>风险议题构成</p><small>企业出海主要风险类型</small></div></div><div id="categoryChart" class="chart"></div></article>
+    </section>
+
+    <!-- 二、舆情监控模块：多条件筛选表格、分页 -->
+    <section id="opinions" class="panel table-panel" data-nav="opinions">
+      <div class="panel-title">
+        <div><p>舆情监控</p><small id="resultCount">正在载入…</small></div>
+        <div class="filters">
+          <input id="keyword" placeholder="搜索标题或关键词">
+          <select id="companyFilter"><option value="">全部企业</option></select>
+          <select id="sentiment"><option value="">全部情感</option><option value="negative">负面</option><option value="neutral">中性</option><option value="positive">正面</option></select>
+          <select id="risk"><option value="0">全部风险</option><option value="70">高风险 ≥70</option><option value="50">中高风险 ≥50</option></select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr><th>风险</th><th>舆情内容</th><th>企业/来源</th><th>类别</th><th>情感</th><th>发布时间</th></tr></thead><tbody id="opinionRows"></tbody></table>
+      </div>
+      <div class="pagination"><button class="secondary" id="prevBtn">上一页</button><span id="pageInfo"></span><button class="secondary" id="nextBtn">下一页</button></div>
+    </section>
+
+    <!-- 三、企业分析模块：检索表单、报告结果、预警、图表、导出按钮 -->
+    <section id="company" class="panel company-panel" data-nav="company">
+      <div class="panel-title"><div><p>企业出海舆情分析</p><small>输入企业名称即可检索该企业在海外真实媒体的舆情表现</small></div></div>
+      <form class="company-form" id="companyForm">
+        <input id="companyName" placeholder="企业名称，例如：Alibaba / Tesla / BYD" required list="companySuggestions">
+        <datalist id="companySuggestions"></datalist>
+        <button type="submit">分析</button>
+      </form>
+
+      <!-- 未检索企业时空白提示 -->
+      <div id="companyEmpty" class="company-empty">输入企业名称并点击“分析”，查看情感极性、风险得分、预警信息与趋势的完整分析报告。</div>
+
+      <!-- 企业分析结果容器，默认隐藏，查询后展示 -->
+      <div id="companyResult" class="company-result hidden">
+        <div class="company-info">
+          <div class="company-info-main">
+            <h3 id="companyResultName">—</h3>
+            <div class="company-info-tags">
+              <span id="companyResultPeriod" class="tag"></span>
+              <span id="companyResultTopCategory" class="tag"></span>
+              <span id="companyResultAlertCount" class="tag"></span>
+            </div>
+          </div>
+          <div class="company-sentiment-badge" id="companySentimentBadge">
+            <span id="companySentimentLabel">—</span>
+            <small>整体情感倾向</small>
+          </div>
+        </div>
+
+        <p id="companySummaryText" class="company-summary-text"></p>
+
+        <!-- 企业核心指标卡片 -->
+        <div class="company-metric-grid">
+          <article><span>舆情总量</span><strong id="companyTotal">—</strong></article>
+          <article><span>平均风险分</span><strong id="companyRiskScore">—</strong></article>
+          <article><span>风险舆情等级</span><strong id="companyRiskLevel">—</strong></article>
+          <article><span>涉及风险类别</span><strong id="companyRiskTopics">—</strong></article>
+        </div>
+
+        <!-- 企业风险预警面板 -->
+        <article class="panel company-alerts" id="companyAlertsPanel">
+          <div class="panel-title">
+            <div><p>风险预警</p><small>点击“分析”后自动生成，触发预警阈值的舆情与 AI/规则研判简报</small></div>
+            <span id="companyAlertLevel" class="status-pill"></span>
+          </div>
+          <p id="companyAlertBriefing" class="company-summary-text"></p>
+          <div class="table-wrap">
+            <table><thead><tr><th>风险</th><th>标题</th><th>危机信号</th><th>应对建议</th><th>发布时间</th></tr></thead><tbody id="companyAlertRows"></tbody></table>
+          </div>
+        </article>
+
+        <!-- 情绪强度、关键词云、趋势图表 -->
+        <div class="company-detail-grid">
+          <article class="panel">
+            <div class="panel-title"><div><p>情绪强度</p><small>风险评分强度条</small></div></div>
+            <div class="intensity-bar"><div id="companyIntensityFill" class="intensity-fill"></div></div>
+            <small id="companyIntensityLabel"></small>
+          </article>
+          <article class="panel">
+            <div class="panel-title"><div><p>关键词提取</p><small>影响情感判断的高频词</small></div></div>
+            <div id="companyKeywords" class="keyword-cloud"></div>
+          </article>
+          <article class="panel wide">
+            <div class="panel-title"><div><p>舆情趋势</p><small>数量与风险指数变化</small></div></div>
+            <div id="companyTrendChart" class="chart"></div>
+          </article>
+        </div>
+
+        <!-- 报告导出与分享操作按钮 -->
+        <div class="company-actions">
+          <button class="secondary" id="companyShareBtn">分享到微博</button>
+          <a class="secondary" id="companyExcelBtn" href="#" target="_blank">导出 Excel</a>
+          <button class="secondary" id="companyPdfBtn">导出 PDF</button>
+        </div>
+
+        <!-- 该企业全部舆情明细表格 -->
+        <div class="panel table-panel company-articles">
+          <div class="panel-title"><div><p>相关舆情明细</p><small>按风险分排序</small></div></div>
+          <div class="table-wrap">
+            <table><thead><tr><th>风险</th><th>标题</th><th>来源</th><th>情感</th><th>发布时间</th></tr></thead><tbody id="companyArticleRows"></tbody></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 四、系统设置模块：LLM参数热更新、预警阈值滑块 -->
+    <section id="settings" class="panel settings-panel" data-nav="settings">
+      <div class="panel-title"><div><p>系统设置</p><small>运行时热更新 DeepSeek 推理参数与预警阈值，保存后立即生效，无需重启服务</small></div></div>
+      <div class="settings-form">
+        <div class="settings-row">
+          <label for="setTemperature">DeepSeek 温度 (temperature)</label>
+          <div class="slider-wrap">
+            <input type="range" id="setTemperature" min="0" max="2" step="0.1" value="0.1">
+            <output id="setTemperatureOut" for="setTemperature">0.1</output>
+          </div>
+          <small class="settings-hint">0~0.3 稳定（默认 0.1）；0.4~0.8 摘要建议；>1.5 发散，可能影响 JSON 解析</small>
+        </div>
+        <div class="settings-row">
+          <label for="setMaxTokens">最大 Token 数</label>
+          <input type="number" id="setMaxTokens" min="128" max="8192" step="128" value="1024">
+          <small class="settings-hint">单次推理最大输出长度，建议 512~2048</small>
+        </div>
+        <div class="settings-row">
+          <label for="setTimeout">请求超时 (秒)</label>
+          <input type="number" id="setTimeout" min="10" max="300" step="5" value="60">
+          <small class="settings-hint">超时后自动重试 2 次仍失败则降级</small>
+        </div>
+        <div class="settings-row">
+          <label for="setThreshold">高风险预警阈值</label>
+          <div class="slider-wrap">
+            <input type="range" id="setThreshold" min="0" max="100" step="1" value="70">
+            <output id="setThresholdOut" for="setThreshold">70</output>
+          </div>
+          <small class="settings-hint">超过该阈值的舆情触发预警；企业分析的「风险舆情等级」也以该阈值为高危分界（中等按约 4/7 比例）</small>
+        </div>
+        <div class="settings-row settings-status">
+          <label>DeepSeek 状态</label>
+          <span id="setDeepseekStatus" class="status-pill">检测中…</span>
+          <small id="setDeepseekModel" class="settings-hint"></small>
+        </div>
+        <div class="settings-actions">
+          <button id="settingsSaveBtn">保存设置</button>
+          <button class="secondary" id="settingsResetBtn">恢复默认</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 五、使用分步引导页面 -->
+    <section id="guide" class="panel guide-panel" data-nav="guide">
+      <div class="panel-title"><div><p>使用说明</p><small>从零到完成一次完整舆情分析的操作指南</small></div></div>
+      <ol id="guideList" class="guide-list"></ol>
+    </section>
+
+    <!-- 六、帮助FAQ页面：问题检索+问答列表 -->
+    <section id="help" class="panel help-panel" data-nav="help">
+      <div class="panel-title"><div><p>帮助与支持</p><small>常见问题解答 · 若仍无法解决可在 API 文档查阅完整接口</small></div></div>
+      <div class="help-search"><input id="faqSearch" placeholder="搜索常见问题，例如：温度、API Key、导出"></div>
+      <div id="faqList" class="faq-list"></div>
+    </section>
+  </main>
+
+  <!-- 弹窗：单条舆情详情弹窗 -->
+  <dialog id="detailDialog"><button class="dialog-close" onclick="this.parentElement.close()">×</button><div id="detailContent"></div></dialog>
+  <!-- 全局Toast提示弹窗 -->
+  <div id="toast"></div>
+  {# 引入前端交互逻辑JS #}
+  <script src="/static/app.js"></script>
+</body>
+</html>
